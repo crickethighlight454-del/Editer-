@@ -6,8 +6,8 @@
 <title>Aks Studio — Photo Editor</title>
 <meta name="theme-color" content="#121110">
 <link rel="manifest" href="manifest.json">
-<link rel="icon" href="icon-192.png">
-<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -140,12 +140,28 @@
   .tab-btn.active::after{content:""; position:absolute; bottom:-1px; left:20%; right:20%; height:2px; background:var(--accent);}
 
   .panels{position:relative;}
-  .panel{display:none; padding:14px 14px 18px;}
+  .panel{display:none; padding:12px 14px 18px; max-height:46vh; overflow-y:auto; -webkit-overflow-scrolling:touch;}
   .panel.active{display:block;}
+
+  /* Category quick-nav */
+  .cat-nav{
+    display:flex; gap:7px; overflow-x:auto; padding:2px 2px 12px;
+    position:sticky; top:0; z-index:3; background:var(--bg);
+  }
+  .cat-nav::-webkit-scrollbar{height:0;}
+  .cat-nav-btn{
+    flex-shrink:0; padding:7px 14px; border-radius:100px; border:1px solid var(--line);
+    background:var(--surface); color:var(--text-dim); font-size:11.5px; font-weight:600;
+    font-family:var(--font-body); cursor:pointer; white-space:nowrap;
+  }
+  .cat-nav-btn:active{transform:scale(0.95);}
+  .cat-nav-btn.pro{background:linear-gradient(135deg, var(--accent-2), var(--accent)); color:#1b1108; border:none;}
 
   /* Filters filmstrip */
   .filmstrip-cat{font-size:11px; text-transform:uppercase; letter-spacing:.08em; color:var(--text-dim); margin:14px 2px 8px; font-weight:600;}
   .filmstrip-cat:first-child{margin-top:2px;}
+  .filmstrip-cat.pro{color:var(--accent-2); font-size:12px; letter-spacing:.06em;}
+  .filmstrip-cat.pro::before{content:"★ "; color:var(--accent);}
   .filmstrip{display:flex; gap:9px; overflow-x:auto; padding:2px 2px 6px; scroll-snap-type:x proximity;}
   .filmstrip::-webkit-scrollbar{height:0;}
   .filter-chip{
@@ -271,9 +287,14 @@
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 011 1v10a1 1 0 01-1 1H4a1 1 0 01-1-1V9a1 1 0 011-1z"/><circle cx="12" cy="13" r="4"/></svg>
         Camera Kholain
       </button>
+      <button class="big-btn secondary" id="installBtn" style="display:none;">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 3v13"/><path d="M7 11l5 5 5-5"/><path d="M5 21h14"/></svg>
+        App Install Karain
+      </button>
       <input type="file" id="fileInput" accept="image/*">
     </div>
-    <p class="hint"><b>110+ filters</b>, brightness/warmth/vignette/grain jaisay pro tools, crop-rotate aur ek-tap <b>Auto Enhance</b> — sab kuch is app ke andar, bina internet ke.</p>
+    <p class="hint"><b>500+ filters</b> + alag <b>Pro Filter</b> section, brightness/warmth/vignette/grain jaisay pro tools, crop-rotate aur ek-tap <b>Auto Enhance</b> — sab kuch is app ke andar, bina internet ke.</p>
+    <p class="hint" id="iosInstallHint" style="display:none; margin-top:10px;">iPhone par install karne ke liye: Safari mein <b>Share</b> button dabayen, phir <b>“Add to Home Screen”</b> chunain.</p>
   </section>
 
   <!-- ============ EDITOR ============ -->
@@ -445,33 +466,234 @@ const SLIDER_DEFS = [
   {key:'hue',        label:'Hue Shift',          min:-180, max:180, unit:'°'}
 ];
 
-/* ===================== PRESET GENERATION (110+) ===================== */
+/* ===================== PRESET GENERATION (500+) ===================== */
+// Each recipe is a curated professional look. We generate 3 intensity
+// variants (Soft / normal / Bold) per recipe → 500+ total filters.
+function scaleAdj(base, f, mono){
+  const a = defaultAdjustments();
+  Object.keys(base).forEach(k=>{ a[k] = base[k] * f; });
+  if(mono) a.saturation = -100;               // keep black & white truly B&W at every intensity
+  SLIDER_DEFS.forEach(sd=>{ a[sd.key] = Math.round(clamp(a[sd.key], sd.min, sd.max)); });
+  return a;
+}
+
 function generatePresets(){
   const presets = [{label:'Original', cat:'Aap', adj:defaultAdjustments()}];
-  const categories = [
-    {name:'Khaas',    base:{exposure:4, contrast:8,  saturation:8,  warmth:4},                          step:{exposure:1,   contrast:1.6, saturation:1.8, warmth:1.2}},
-    {name:'Vivid',    base:{contrast:14, saturation:24, exposure:3, sharpen:8},                          step:{contrast:2.2, saturation:3.2, exposure:1, sharpen:1.5}},
-    {name:'Noir',     base:{saturation:-100, contrast:22, shadows:-14, vignette:18, sharpen:10},         step:{contrast:3,   vignette:4,   shadows:-2, sharpen:1}},
-    {name:'Mono',     base:{saturation:-100, contrast:4, fade:8, exposure:6},                            step:{contrast:1.4, fade:2.4,   exposure:1}},
-    {name:'Purani Yaadein', base:{warmth:20, fade:24, vignette:14, saturation:-10, grain:16},             step:{warmth:2.2,  fade:2.6,   vignette:2.2, grain:2.4}},
-    {name:'Cinematic', base:{contrast:16, warmth:-6, tint:8, shadows:-10, vignette:14},                  step:{contrast:1.6, tint:1,    shadows:-1.6, vignette:1.6}},
-    {name:'Portrait', base:{warmth:10, highlights:-6, shadows:8, saturation:5, sharpen:6},                step:{warmth:1.3,  highlights:-1, shadows:1, saturation:0.9}},
-    {name:'Sunehri',  base:{warmth:26, exposure:8, highlights:4, saturation:10},                          step:{warmth:3,    exposure:1.1, saturation:1.6}},
-    {name:'Barfani',  base:{warmth:-22, tint:5, contrast:8, exposure:5},                                  step:{warmth:-2.6, contrast:1.1, exposure:0.8}},
-    {name:'Udaas',    base:{contrast:20, shadows:-18, saturation:-15, vignette:18},                       step:{contrast:2.1, shadows:-2, vignette:2.1}},
-    {name:'Halka',    base:{exposure:12, fade:20, saturation:-8, warmth:6},                               step:{exposure:1.6, fade:2.2,  warmth:0.9}}
+
+  const RECIPES = [
+    /* ---------- PRO FILTER (the star section — complex, hand-tuned looks) ---------- */
+    {cat:'Pro Filter', name:'Teal & Orange',   adj:{contrast:22, warmth:14, saturation:10, shadows:-14, highlights:6, vignette:16, sharpen:12}},
+    {cat:'Pro Filter', name:'Bleach Bypass',   adj:{contrast:34, saturation:-42, exposure:6, sharpen:18, shadows:-10}},
+    {cat:'Pro Filter', name:'Cross Process',   adj:{contrast:20, saturation:26, hue:-12, tint:16, highlights:8, shadows:-8}},
+    {cat:'Pro Filter', name:'Kodachrome',      adj:{contrast:16, saturation:18, warmth:8, sharpen:10, shadows:-6}},
+    {cat:'Pro Filter', name:'Blockbuster',     adj:{contrast:24, warmth:10, tint:-8, shadows:-18, vignette:20, sharpen:10}},
+    {cat:'Pro Filter', name:'Noir Contrast',   mono:true, adj:{contrast:40, shadows:-20, vignette:24, sharpen:14, grain:14}},
+    {cat:'Pro Filter', name:'Golden Hour',     adj:{warmth:30, exposure:8, highlights:6, saturation:12, shadows:6, vignette:8}},
+    {cat:'Pro Filter', name:'Moody Blue',      adj:{warmth:-26, shadows:-20, contrast:18, saturation:-6, vignette:16}},
+    {cat:'Pro Filter', name:'Faded Film',      adj:{fade:34, warmth:14, grain:18, contrast:-6, saturation:-8, vignette:10}},
+    {cat:'Pro Filter', name:'Matte Fade',      adj:{fade:40, contrast:-8, saturation:-14, warmth:6}},
+    {cat:'Pro Filter', name:'Clarity Pop',     adj:{sharpen:34, contrast:16, saturation:10, exposure:4}},
+    {cat:'Pro Filter', name:'Dreamy Glow',     adj:{blur:6, exposure:10, fade:16, saturation:6, highlights:8}},
+    {cat:'Pro Filter', name:'Vintage Kodak',   adj:{warmth:18, fade:20, saturation:-6, grain:14, contrast:6, vignette:12}},
+    {cat:'Pro Filter', name:'Cyberpunk',       adj:{contrast:22, saturation:30, hue:-16, tint:20, shadows:-14, vignette:18}},
+    {cat:'Pro Filter', name:'Deep Teal',       adj:{warmth:-18, tint:-14, contrast:20, shadows:-16, saturation:8}},
+    {cat:'Pro Filter', name:'Warm Cinema',     adj:{warmth:22, contrast:18, shadows:-12, highlights:4, vignette:14}},
+    {cat:'Pro Filter', name:'Cold Cinema',     adj:{warmth:-22, contrast:20, shadows:-14, vignette:14, tint:-6}},
+    {cat:'Pro Filter', name:'Sun Kissed',      adj:{warmth:26, exposure:10, highlights:10, saturation:10, fade:10}},
+    {cat:'Pro Filter', name:'Emerald',         adj:{hue:12, saturation:18, warmth:-10, contrast:14, tint:-10}},
+    {cat:'Pro Filter', name:'Crimson Mood',    adj:{warmth:20, tint:10, contrast:20, shadows:-16, saturation:12, vignette:16}},
+    {cat:'Pro Filter', name:'Silver Screen',   mono:true, adj:{contrast:26, fade:12, highlights:8, grain:10, vignette:10}},
+    {cat:'Pro Filter', name:'HDR Punch',       adj:{contrast:20, sharpen:30, saturation:16, highlights:-14, shadows:16, exposure:4}},
+    {cat:'Pro Filter', name:'Pastel Pro',      adj:{saturation:-10, fade:22, warmth:8, exposure:8, contrast:-6}},
+    {cat:'Pro Filter', name:'Neon Nights',     adj:{contrast:24, saturation:28, warmth:-12, tint:14, shadows:-18, vignette:20}},
+    {cat:'Pro Filter', name:'Autumn Gold',     adj:{warmth:24, saturation:14, contrast:12, hue:-6, vignette:10}},
+    {cat:'Pro Filter', name:'Faded Blue',      adj:{warmth:-16, fade:26, contrast:-4, saturation:-6, grain:12}},
+    {cat:'Pro Filter', name:'Cinema Green',    adj:{tint:-16, contrast:18, shadows:-12, warmth:-6, vignette:14}},
+    {cat:'Pro Filter', name:'Portrait Glow',   adj:{warmth:12, highlights:-8, shadows:10, saturation:6, sharpen:8, blur:2, fade:8}},
+    {cat:'Pro Filter', name:'Rich Contrast',   adj:{contrast:30, saturation:12, shadows:-16, highlights:-6, sharpen:12}},
+    {cat:'Pro Filter', name:'Soft Matte',      adj:{fade:30, contrast:-10, warmth:6, saturation:-8, exposure:6}},
+    {cat:'Pro Filter', name:'Amber Glow',      adj:{warmth:28, highlights:8, exposure:6, saturation:8, vignette:8}},
+    {cat:'Pro Filter', name:'Steel Blue',      adj:{warmth:-24, contrast:16, shadows:-10, tint:-8, saturation:-4}},
+    {cat:'Pro Filter', name:'Velvia Vivid',    adj:{saturation:34, contrast:20, sharpen:14, warmth:-6}},
+    {cat:'Pro Filter', name:'Fuji Classic',    adj:{warmth:6, saturation:12, contrast:10, fade:8, shadows:-6}},
+    {cat:'Pro Filter', name:'Noir Warm',       adj:{warmth:14, contrast:26, shadows:-20, saturation:-10, vignette:18, grain:10}},
+    {cat:'Pro Filter', name:'Ethereal',        adj:{exposure:14, fade:24, blur:4, saturation:-6, highlights:10}},
+    {cat:'Pro Filter', name:'Urban Fade',      adj:{fade:24, contrast:8, warmth:-6, saturation:-6, grain:14, vignette:10}},
+    {cat:'Pro Filter', name:'Sunset Blaze',    adj:{warmth:32, saturation:16, contrast:14, highlights:6, hue:-6, vignette:12}},
+    {cat:'Pro Filter', name:'Arctic',          adj:{warmth:-30, exposure:8, contrast:12, saturation:-8, tint:-6}},
+    {cat:'Pro Filter', name:'Mahogany',        adj:{warmth:22, contrast:22, shadows:-14, saturation:10, vignette:14, grain:8}},
+    {cat:'Pro Filter', name:'Faded Teal',      adj:{warmth:-14, tint:-10, fade:22, contrast:8, saturation:-4}},
+    {cat:'Pro Filter', name:'Orange Teal Soft',adj:{warmth:12, tint:-8, contrast:14, fade:10, shadows:-8}},
+    {cat:'Pro Filter', name:'Muted Cinema',    adj:{saturation:-14, contrast:16, fade:14, shadows:-10, vignette:12}},
+    {cat:'Pro Filter', name:'Punchy Pro',      adj:{contrast:24, saturation:20, sharpen:16, shadows:-8}},
+    {cat:'Pro Filter', name:'Filmic Warm',     adj:{warmth:16, fade:16, contrast:8, grain:12, vignette:8}},
+    {cat:'Pro Filter', name:'Filmic Cool',     adj:{warmth:-16, fade:16, contrast:10, grain:12, tint:-6}},
+    {cat:'Pro Filter', name:'Shadow Teal',     adj:{tint:-14, shadows:-16, contrast:16, warmth:-6}},
+    {cat:'Pro Filter', name:'Highlight Glow',  adj:{highlights:12, exposure:8, fade:12, warmth:8}},
+    {cat:'Pro Filter', name:'Vintage Cinema',  adj:{warmth:14, fade:20, contrast:12, vignette:14, grain:12, saturation:-6}},
+    {cat:'Pro Filter', name:'Modern Film',     adj:{contrast:14, fade:12, saturation:8, warmth:6, sharpen:8}},
+
+    /* ---------- CINEMATIC ---------- */
+    {cat:'Cinematic', name:'Anamorphic', adj:{contrast:20, warmth:8, shadows:-14, vignette:18}},
+    {cat:'Cinematic', name:'Widescreen', adj:{contrast:16, warmth:-6, shadows:-10, vignette:14}},
+    {cat:'Cinematic', name:'Drama',      adj:{contrast:26, shadows:-18, saturation:8, vignette:16}},
+    {cat:'Cinematic', name:'Epic',       adj:{contrast:22, saturation:14, warmth:10, sharpen:10, vignette:12}},
+    {cat:'Cinematic', name:'Thriller',   adj:{contrast:24, warmth:-10, tint:-8, shadows:-16, vignette:18}},
+    {cat:'Cinematic', name:'Romance',    adj:{warmth:16, fade:14, saturation:6, highlights:6, vignette:8}},
+    {cat:'Cinematic', name:'Retro Reel', adj:{warmth:14, fade:20, grain:16, contrast:6}},
+    {cat:'Cinematic', name:'Indie',      adj:{fade:18, contrast:10, warmth:6, saturation:-4, grain:10}},
+    {cat:'Cinematic', name:'Sci-Fi',     adj:{warmth:-18, tint:-10, contrast:18, saturation:6, vignette:14}},
+    {cat:'Cinematic', name:'Western',    adj:{warmth:24, saturation:10, contrast:16, vignette:14, grain:10}},
+
+    /* ---------- FILM EMULATION ---------- */
+    {cat:'Film', name:'Portra 400',   adj:{warmth:12, fade:12, saturation:-4, contrast:6}},
+    {cat:'Film', name:'Portra 800',   adj:{warmth:16, fade:8, saturation:2, contrast:8, grain:10}},
+    {cat:'Film', name:'Ektar',        adj:{saturation:22, contrast:14, warmth:6, sharpen:8}},
+    {cat:'Film', name:'Gold 200',     adj:{warmth:20, saturation:10, fade:10, contrast:6}},
+    {cat:'Film', name:'Superia',      adj:{saturation:14, tint:6, contrast:10, warmth:4}},
+    {cat:'Film', name:'ColorPlus',    adj:{warmth:14, fade:14, saturation:6, grain:8}},
+    {cat:'Film', name:'CineStill',    adj:{warmth:10, contrast:14, shadows:-8, grain:12, highlights:6}},
+    {cat:'Film', name:'Provia',       adj:{saturation:12, contrast:12, warmth:-2, sharpen:8}},
+    {cat:'Film', name:'Astia',        adj:{saturation:6, warmth:8, fade:8, contrast:6}},
+    {cat:'Film', name:'Lomo',         adj:{saturation:24, contrast:18, vignette:24, warmth:8}},
+    {cat:'Film', name:'Polaroid',     adj:{fade:22, warmth:12, contrast:-4, saturation:-6, vignette:8}},
+    {cat:'Film', name:'Instax',       adj:{fade:18, warmth:10, exposure:8, saturation:-2}},
+    {cat:'Film', name:'Expired',      adj:{fade:24, warmth:-8, tint:10, grain:16, contrast:-6}},
+    {cat:'Film', name:'Disposable',   adj:{contrast:16, saturation:14, grain:14, vignette:12, warmth:6}},
+    {cat:'Film', name:'35mm',         adj:{grain:12, contrast:10, saturation:6, warmth:4}},
+    {cat:'Film', name:'Vista',        adj:{saturation:16, contrast:12, warmth:6, sharpen:6}},
+    {cat:'Film', name:'Aerochrome',   adj:{hue:-20, saturation:26, contrast:16, tint:12}},
+    {cat:'Film', name:'Redscale',     adj:{warmth:34, hue:-8, saturation:14, contrast:10, vignette:10}},
+    {cat:'Film', name:'Slide Film',   adj:{saturation:18, contrast:16, sharpen:8, warmth:-2}},
+    {cat:'Film', name:'Chrome',       adj:{saturation:10, fade:16, warmth:8, contrast:8, grain:8}},
+
+    /* ---------- PORTRAIT & SKIN ---------- */
+    {cat:'Portrait', name:'Soft Skin',  adj:{warmth:10, highlights:-6, shadows:8, blur:2, saturation:4}},
+    {cat:'Portrait', name:'Glow',       adj:{exposure:8, warmth:8, highlights:6, blur:3, fade:8}},
+    {cat:'Portrait', name:'Natural',    adj:{warmth:6, saturation:6, contrast:6, sharpen:6}},
+    {cat:'Portrait', name:'Beauty',     adj:{warmth:12, blur:2, highlights:-4, shadows:10, saturation:6, sharpen:6}},
+    {cat:'Portrait', name:'Bronze',     adj:{warmth:20, saturation:8, contrast:10, highlights:4}},
+    {cat:'Portrait', name:'Fair',       adj:{exposure:10, warmth:4, fade:8, saturation:-2}},
+    {cat:'Portrait', name:'Studio',     adj:{contrast:12, sharpen:12, saturation:6, highlights:-6}},
+    {cat:'Portrait', name:'Editorial',  adj:{contrast:16, saturation:-6, fade:10, warmth:4}},
+    {cat:'Portrait', name:'Warm Tone',  adj:{warmth:16, shadows:8, highlights:-6, saturation:6}},
+    {cat:'Portrait', name:'Cool Tone',  adj:{warmth:-10, shadows:6, saturation:4, contrast:8}},
+
+    /* ---------- VINTAGE & RETRO ---------- */
+    {cat:'Vintage', name:'70s',          adj:{warmth:24, fade:20, saturation:6, vignette:12, grain:10}},
+    {cat:'Vintage', name:'80s',          adj:{saturation:22, contrast:14, tint:8, warmth:6}},
+    {cat:'Vintage', name:'90s',          adj:{fade:16, saturation:8, warmth:8, grain:8}},
+    {cat:'Vintage', name:'Sepia',        adj:{warmth:34, saturation:-30, fade:14, vignette:10}},
+    {cat:'Vintage', name:'Faded Memory', adj:{fade:30, warmth:12, saturation:-10, grain:12}},
+    {cat:'Vintage', name:'Old Photo',    adj:{fade:24, warmth:18, saturation:-16, vignette:16, grain:14}},
+    {cat:'Vintage', name:'Antique',      adj:{warmth:28, saturation:-20, fade:18, vignette:14}},
+    {cat:'Vintage', name:'Nostalgia',    adj:{warmth:16, fade:22, contrast:-4, saturation:-6, grain:10}},
+    {cat:'Vintage', name:'Faded Sun',    adj:{warmth:22, fade:24, highlights:8, saturation:-4}},
+    {cat:'Vintage', name:'Retro Cool',   adj:{warmth:-12, fade:20, saturation:-6, grain:10}},
+
+    /* ---------- BLACK & WHITE ---------- */
+    {cat:'B&W', name:'Classic',       mono:true, adj:{contrast:14}},
+    {cat:'B&W', name:'High Contrast', mono:true, adj:{contrast:34, shadows:-16}},
+    {cat:'B&W', name:'Soft',          mono:true, adj:{contrast:6, fade:14}},
+    {cat:'B&W', name:'Film Noir',     mono:true, adj:{contrast:30, shadows:-18, vignette:22, grain:14}},
+    {cat:'B&W', name:'Silver',        mono:true, adj:{contrast:18, highlights:6, fade:8}},
+    {cat:'B&W', name:'Charcoal',      mono:true, adj:{contrast:24, shadows:-14, sharpen:10}},
+    {cat:'B&W', name:'Matte Mono',    mono:true, adj:{fade:24, contrast:6}},
+    {cat:'B&W', name:'Grainy',        mono:true, adj:{contrast:16, grain:24}},
+    {cat:'B&W', name:'Ansel',         mono:true, adj:{contrast:26, sharpen:14, highlights:-6, shadows:8}},
+    {cat:'B&W', name:'Ivory',         mono:true, adj:{exposure:8, contrast:8, fade:12}},
+    {cat:'B&W', name:'Dramatic',      mono:true, adj:{contrast:36, vignette:20, shadows:-20}},
+    {cat:'B&W', name:'Dreamy Mono',   mono:true, adj:{blur:4, fade:18, contrast:4}},
+
+    /* ---------- MOODY & DARK ---------- */
+    {cat:'Moody', name:'Dark Mood',    adj:{shadows:-22, contrast:18, saturation:-6, vignette:16}},
+    {cat:'Moody', name:'Shadow Play',  adj:{shadows:-26, contrast:16, vignette:18}},
+    {cat:'Moody', name:'Midnight',     adj:{warmth:-20, shadows:-20, contrast:16, vignette:16}},
+    {cat:'Moody', name:'Forest',       adj:{tint:-14, warmth:-8, shadows:-14, contrast:14}},
+    {cat:'Moody', name:'Storm',        adj:{warmth:-16, contrast:20, shadows:-16, saturation:-8, vignette:14}},
+    {cat:'Moody', name:'Grunge',       adj:{contrast:22, fade:14, grain:16, shadows:-14, saturation:-6}},
+    {cat:'Moody', name:'Ember',        adj:{warmth:18, shadows:-18, contrast:18, vignette:16}},
+    {cat:'Moody', name:'Deep Shadows', adj:{shadows:-28, highlights:-8, contrast:14}},
+    {cat:'Moody', name:'Muted Dark',   adj:{saturation:-16, shadows:-16, fade:12, contrast:10}},
+    {cat:'Moody', name:'Gothic',       adj:{saturation:-20, contrast:24, shadows:-20, vignette:20}},
+
+    /* ---------- BRIGHT & AIRY ---------- */
+    {cat:'Bright', name:'Airy',        adj:{exposure:14, fade:16, saturation:-4, highlights:6}},
+    {cat:'Bright', name:'Clean',       adj:{exposure:10, contrast:8, saturation:6, sharpen:6}},
+    {cat:'Bright', name:'Bright White',adj:{exposure:16, highlights:8, fade:10, warmth:-2}},
+    {cat:'Bright', name:'Fresh',       adj:{exposure:10, saturation:10, warmth:4, contrast:6}},
+    {cat:'Bright', name:'Soft Light',  adj:{exposure:12, fade:18, blur:2, saturation:-2}},
+    {cat:'Bright', name:'Minimal',     adj:{exposure:8, saturation:-8, contrast:6, fade:8}},
+    {cat:'Bright', name:'Scandi',      adj:{exposure:12, warmth:-6, saturation:-6, fade:12}},
+    {cat:'Bright', name:'Daylight',    adj:{exposure:10, warmth:4, highlights:6, saturation:6}},
+    {cat:'Bright', name:'Pastel Light',adj:{exposure:10, fade:20, saturation:-6, warmth:6}},
+    {cat:'Bright', name:'High Key',    adj:{exposure:18, contrast:-6, highlights:10, fade:10}},
+
+    /* ---------- WARM / GOLDEN ---------- */
+    {cat:'Warm', name:'Honey',      adj:{warmth:26, saturation:8, highlights:6}},
+    {cat:'Warm', name:'Caramel',    adj:{warmth:24, contrast:12, saturation:10, vignette:8}},
+    {cat:'Warm', name:'Sunlit',     adj:{warmth:22, exposure:8, highlights:8}},
+    {cat:'Warm', name:'Terracotta', adj:{warmth:28, saturation:6, contrast:10, hue:-4}},
+    {cat:'Warm', name:'Peach',      adj:{warmth:18, fade:12, saturation:6, exposure:6}},
+    {cat:'Warm', name:'Golden',     adj:{warmth:30, highlights:6, saturation:10, vignette:8}},
+    {cat:'Warm', name:'Copper',     adj:{warmth:26, contrast:14, shadows:-8, saturation:8}},
+    {cat:'Warm', name:'Toffee',     adj:{warmth:24, fade:10, contrast:8, saturation:4}},
+    {cat:'Warm', name:'Warm Glow',  adj:{warmth:20, exposure:8, blur:2, highlights:6}},
+    {cat:'Warm', name:'Desert',     adj:{warmth:28, saturation:12, contrast:12, vignette:10}},
+
+    /* ---------- COOL / WINTER ---------- */
+    {cat:'Cool', name:'Ice',        adj:{warmth:-26, exposure:6, contrast:10, saturation:-4}},
+    {cat:'Cool', name:'Frost',      adj:{warmth:-22, fade:12, saturation:-6, tint:-4}},
+    {cat:'Cool', name:'Ocean',      adj:{warmth:-16, tint:-8, saturation:8, contrast:10}},
+    {cat:'Cool', name:'Glacier',    adj:{warmth:-28, exposure:8, contrast:12, highlights:6}},
+    {cat:'Cool', name:'Nordic',     adj:{warmth:-18, saturation:-8, fade:12, contrast:8}},
+    {cat:'Cool', name:'Mint',       adj:{warmth:-10, tint:-14, saturation:8, exposure:6}},
+    {cat:'Cool', name:'Cool Breeze',adj:{warmth:-16, saturation:4, contrast:8, fade:8}},
+    {cat:'Cool', name:'Twilight',   adj:{warmth:-20, shadows:-12, contrast:14, tint:-6}},
+    {cat:'Cool', name:'Slate',      adj:{warmth:-14, saturation:-10, contrast:14, shadows:-8}},
+    {cat:'Cool', name:'Blue Hour',  adj:{warmth:-24, shadows:-14, contrast:16, saturation:6}},
+
+    /* ---------- STREET & URBAN ---------- */
+    {cat:'Street', name:'Concrete',    adj:{saturation:-12, contrast:18, warmth:-4, grain:10}},
+    {cat:'Street', name:'Graffiti',    adj:{saturation:24, contrast:18, sharpen:12}},
+    {cat:'Street', name:'Metro',       adj:{contrast:16, warmth:-6, fade:10, grain:8}},
+    {cat:'Street', name:'Downtown',    adj:{contrast:20, saturation:-6, shadows:-12, grain:10}},
+    {cat:'Street', name:'Neon Street', adj:{saturation:26, contrast:18, warmth:-8, vignette:14}},
+    {cat:'Street', name:'Alley',       adj:{shadows:-16, contrast:18, saturation:-8, vignette:14, grain:12}},
+    {cat:'Street', name:'Grit',        adj:{contrast:22, grain:18, saturation:-6, fade:8}},
+    {cat:'Street', name:'Rush',        adj:{contrast:16, saturation:12, sharpen:14, warmth:4}},
+
+    /* ---------- NATURE & LANDSCAPE ---------- */
+    {cat:'Nature', name:'Vivid Green', adj:{hue:8, saturation:22, contrast:14, sharpen:8}},
+    {cat:'Nature', name:'Lush',        adj:{saturation:20, warmth:4, contrast:12, sharpen:8}},
+    {cat:'Nature', name:'Mountain',    adj:{contrast:18, saturation:10, sharpen:12, warmth:-4}},
+    {cat:'Nature', name:'Sky Blue',    adj:{warmth:-12, saturation:14, contrast:12}},
+    {cat:'Nature', name:'Meadow',      adj:{saturation:18, warmth:6, exposure:6, sharpen:8}},
+    {cat:'Nature', name:'Forest Deep', adj:{tint:-12, saturation:14, contrast:14, shadows:-8}},
+    {cat:'Nature', name:'Sunrise',     adj:{warmth:22, saturation:12, exposure:8, highlights:6}},
+    {cat:'Nature', name:'Beach',       adj:{warmth:10, saturation:12, exposure:10, contrast:8}},
+    {cat:'Nature', name:'Waterfall',   adj:{warmth:-8, saturation:10, contrast:12, sharpen:10}},
+    {cat:'Nature', name:'Bloom',       adj:{saturation:20, warmth:8, exposure:6, sharpen:6}},
+
+    /* ---------- FOOD & PRODUCT ---------- */
+    {cat:'Food', name:'Tasty',        adj:{warmth:14, saturation:16, contrast:12, sharpen:10}},
+    {cat:'Food', name:'Fresh Food',   adj:{saturation:18, exposure:8, warmth:6, sharpen:8}},
+    {cat:'Food', name:'Cafe',         adj:{warmth:18, contrast:10, saturation:8, vignette:8}},
+    {cat:'Food', name:'Bakery',       adj:{warmth:20, exposure:6, saturation:10, highlights:4}},
+    {cat:'Food', name:'Clean Product',adj:{exposure:10, contrast:10, saturation:6, sharpen:12}},
+    {cat:'Food', name:'Menu',         adj:{warmth:12, saturation:14, contrast:12, sharpen:8}}
   ];
-  categories.forEach(cat=>{
-    for(let i=0;i<10;i++){
-      const adj = defaultAdjustments();
-      Object.keys(cat.base).forEach(k=>{
-        const val = cat.base[k] + (cat.step[k]||0)*i;
-        adj[k] = val;
-      });
-      // clamp all fields to their slider ranges
-      SLIDER_DEFS.forEach(sd=>{ adj[sd.key] = clamp(adj[sd.key], sd.min, sd.max); });
-      presets.push({label: cat.name+' '+(i+1), cat:cat.name, adj});
-    }
+
+  const VARIANTS = [
+    {suffix:'',       f:1.0},
+    {suffix:' Soft',  f:0.6},
+    {suffix:' Bold',  f:1.4}
+  ];
+
+  RECIPES.forEach(r=>{
+    VARIANTS.forEach(v=>{
+      presets.push({ label: r.name + v.suffix, cat: r.cat, adj: scaleAdj(r.adj, v.f, r.mono) });
+    });
   });
   return presets;
 }
@@ -747,19 +969,56 @@ function syncSlidersUI(){
 }
 
 /* ===================== FILTERS (Filmstrip) ===================== */
+let thumbObserver = null;
 function buildFilmstrip(){
   const host = $('#filmstripHost');
   host.innerHTML = '';
+
+  // Lazy-render thumbnails only when they scroll into view — keeps 500+ filters fast on mobile.
+  if(thumbObserver) thumbObserver.disconnect();
+  thumbObserver = new IntersectionObserver((entries)=>{
+    entries.forEach(en=>{
+      if(en.isIntersecting){
+        const canvas = en.target;
+        if(!canvas.dataset.rendered){
+          renderThumb(canvas, PRESETS[Number(canvas.dataset.pidx)].adj);
+          canvas.dataset.rendered = '1';
+        }
+        thumbObserver.unobserve(canvas);
+      }
+    });
+  }, {rootMargin:'150px'});
+
   const byCat = {};
+  const catOrder = [];
   PRESETS.forEach((p, idx)=>{
-    if(!byCat[p.cat]) byCat[p.cat] = [];
+    if(!byCat[p.cat]){ byCat[p.cat] = []; catOrder.push(p.cat); }
     byCat[p.cat].push({p, idx});
   });
-  Object.keys(byCat).forEach(catName=>{
+
+  // Category quick-nav (jump between the 14 filter sections)
+  const nav = document.createElement('div');
+  nav.className = 'cat-nav';
+  catOrder.forEach(catName=>{
+    const b = document.createElement('button');
+    b.className = 'cat-nav-btn' + (catName === 'Pro Filter' ? ' pro' : '');
+    b.textContent = catName === 'Aap' ? 'Original' : catName;
+    b.addEventListener('click', ()=>{
+      const sec = host.querySelector('[data-cat-sec="'+CSS.escape(catName)+'"]');
+      if(sec) sec.scrollIntoView({behavior:'smooth', block:'start'});
+    });
+    nav.appendChild(b);
+  });
+  host.appendChild(nav);
+
+  catOrder.forEach(catName=>{
+    const sec = document.createElement('div');
+    sec.setAttribute('data-cat-sec', catName);
+
     const label = document.createElement('div');
-    label.className = 'filmstrip-cat';
-    label.textContent = catName;
-    host.appendChild(label);
+    label.className = 'filmstrip-cat' + (catName === 'Pro Filter' ? ' pro' : '');
+    label.textContent = (catName === 'Aap' ? 'Original' : catName) + ' · ' + byCat[catName].length;
+    sec.appendChild(label);
 
     const strip = document.createElement('div');
     strip.className = 'filmstrip';
@@ -767,7 +1026,7 @@ function buildFilmstrip(){
       const chip = document.createElement('div');
       chip.className = 'filter-chip';
       chip.dataset.idx = idx;
-      chip.innerHTML = `<div class="filter-thumb-wrap"><canvas width="72" height="72"></canvas></div><span>${p.label}</span>`;
+      chip.innerHTML = '<div class="filter-thumb-wrap"><canvas width="72" height="72" data-pidx="'+idx+'"></canvas></div><span>'+p.label+'</span>';
       chip.addEventListener('click', ()=>{
         state.adjustments = {...p.adj};
         state.activePresetIndex = idx;
@@ -777,9 +1036,10 @@ function buildFilmstrip(){
         commitHistory();
       });
       strip.appendChild(chip);
-      renderThumb(chip.querySelector('canvas'), p.adj);
+      thumbObserver.observe(chip.querySelector('canvas'));
     });
-    host.appendChild(strip);
+    sec.appendChild(strip);
+    host.appendChild(sec);
   });
   syncFilmstripSelection();
 }
@@ -1131,9 +1391,45 @@ buildSliders();
 /* ===================== SERVICE WORKER ===================== */
 if('serviceWorker' in navigator){
   window.addEventListener('load', ()=>{
-    navigator.serviceWorker.register('sw.js').catch(()=>{});
+    navigator.serviceWorker.register('sw.js').catch((e)=>{ console.log('[v0] SW register failed', e && e.message); });
   });
 }
+
+/* ===================== PWA INSTALL ===================== */
+(function installFlow(){
+  let deferredPrompt = null;
+  const installBtn = $('#installBtn');
+  const iosHint = $('#iosInstallHint');
+
+  const isStandalone = window.matchMedia('(display-mode: standalone)').matches || window.navigator.standalone === true;
+  const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent) && !window.MSStream;
+
+  // Chrome/Android/desktop: capture the native prompt and show our own button.
+  window.addEventListener('beforeinstallprompt', (e)=>{
+    e.preventDefault();
+    deferredPrompt = e;
+    if(!isStandalone) installBtn.style.display = 'flex';
+  });
+
+  installBtn.addEventListener('click', async ()=>{
+    if(!deferredPrompt){ toast('Install option abhi taiyaar nahi. Browser menu se “Add to Home Screen” try karain.'); return; }
+    deferredPrompt.prompt();
+    const { outcome } = await deferredPrompt.userChoice;
+    deferredPrompt = null;
+    installBtn.style.display = 'none';
+    if(outcome === 'accepted') toast('Shukriya! App install ho rahi hai.');
+  });
+
+  window.addEventListener('appinstalled', ()=>{
+    installBtn.style.display = 'none';
+    toast('App install ho gayi — ab Home Screen se kholain.');
+  });
+
+  // iOS Safari has no beforeinstallprompt — show manual instructions instead.
+  if(isIOS && !isStandalone){
+    iosHint.style.display = 'block';
+  }
+})();
 
 })();
 </script>
