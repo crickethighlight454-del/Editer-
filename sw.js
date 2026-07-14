@@ -1,15 +1,24 @@
-const CACHE_NAME = "aks-studio-v1";
+const CACHE_NAME = "aks-studio-v2";
 const ASSETS = [
   "./",
   "./index.html",
   "./manifest.json",
-  "./icon-192.png",
-  "./icon-512.png"
+  "./icons/icon-192.png",
+  "./icons/icon-512.png"
 ];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(ASSETS))
+    caches.open(CACHE_NAME).then((cache) =>
+      // Cache each asset individually so one failure never aborts the whole install.
+      Promise.all(
+        ASSETS.map((url) =>
+          cache.add(url).catch((err) => {
+            console.log("[v0] SW cache skip:", url, err && err.message);
+          })
+        )
+      )
+    )
   );
   self.skipWaiting();
 });
